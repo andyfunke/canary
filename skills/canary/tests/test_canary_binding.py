@@ -79,14 +79,19 @@ class CanaryBindingControls(unittest.TestCase):
             pending = {item["key"]: canonical(item["payload"]) for item in observer.pending_outbox()}
             destination = root / "export"
             observer.flush(destination)
-            files = {path.stem: path.read_bytes() for path in destination.rglob("*") if path.is_file()}
+            files = {path.stem: path.read_bytes() for path in destination.glob("*.json")}
+            raw_files = {path.stem: path.read_bytes() for path in (destination / "raw").glob("*.bin")}
+            literal = b"exact\r\nvalue"
+            self.assertEqual(raw_files, {sha256(literal).hexdigest(): literal})
             self.assertEqual(files, pending)
             self.assertTrue(all(sha256(raw).hexdigest() == key for key, raw in files.items()))
             self.assertEqual(observer.pending_outbox(), [])
             observer = Canary(root / "registry", AUTH, "flush")
             observer.flush(destination)
-            replay = {path.stem: path.read_bytes() for path in destination.rglob("*") if path.is_file()}
+            replay = {path.stem: path.read_bytes() for path in destination.glob("*.json")}
             self.assertEqual(replay, pending)
+            replay_raw = {path.stem: path.read_bytes() for path in (destination / "raw").glob("*.bin")}
+            self.assertEqual(replay_raw, raw_files)
 
     def test_conflicting_destination_receipt_remains_pending_without_overwrite(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -112,6 +117,47 @@ class CanaryBindingControls(unittest.TestCase):
             self.assertIn(key, [item["key"] for item in observer.pending_outbox()])
             observer = Canary(root / "registry", AUTH, "flush")
             self.assertIn(key, [item["key"] for item in observer.pending_outbox()])
+
+    def test_conflicting_raw_sidecar_holds_exact_pending_receipt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            observer = self.make_registry(root / "registry")
+            pending = observer.pending_outbox()
+            read = next(item for item in pending if item["payload"]["kind"] == "raw-read")
+            literal = b"exact\r\nvalue"
+            key = read["key"]
+            raw_digest = sha256(literal).hexdigest()
+            self.assertEqual(read["payload"]["data"]["receipt_sha256"], raw_digest)
+            destination = root / "export"
+            conflict = destination / "raw" / (raw_digest + ".bin")
+            conflict.parent.mkdir(parents=True)
+            conflict.write_bytes(b"conflicting raw bytes")
+            with self.assertRaises((ValueError, OSError, RuntimeError)):
+                observer.flush(destination)
+            self.assertEqual(conflict.read_bytes(), b"conflicting raw bytes")
+            self.assertFalse((destination / (key + ".json")).exists())
+            self.assertIn(key, [item["key"] for item in observer.pending_outbox()])
+            observer = Canary(root / "registry", AUTH, "flush")
+            self.assertIn(key, [item["key"] for item in observer.pending_outbox()])
+
+    def test_guard_actual_read_remains_observed_without_qualification(self):
+        with tempfile.TemporaryDirectory() as temp:
+            observer = Canary(Path(temp) / "registry", AUTH, "guards")
+            raw = b"actual input"
+            for guard in ("unknown", "excluded"):
+                observer.declare(guard, "producer", guard=guard, revision="source")
+                observer.register_attempt(guard, 1, {"producer": sha256(raw).hexdigest()},
+                                          revision="source", fence="lease")
+                receipt = observer.observe_read(guard, "producer", 1, raw, fence="lease")
+                self.assertFalse(observer.qualify(receipt, independent_witness="observed effect",
+                                                 effect_pass=True, forbidden_absence=True))
+            matrix = {item["consumer"]: item for item in observer.matrix()}
+            self.assertTrue(matrix["unknown"]["observed"])
+            self.assertFalse(matrix["unknown"]["qualified"])
+            self.assertEqual(matrix["unknown"]["disposition"], "unknown")
+            self.assertTrue(matrix["excluded"]["observed"])
+            self.assertFalse(matrix["excluded"]["qualified"])
+            self.assertEqual(matrix["excluded"]["disposition"], "unexpected")
 
 
 if __name__ == "__main__":

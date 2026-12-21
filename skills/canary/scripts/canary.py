@@ -330,14 +330,17 @@ class Canary:
         valid = [r for r in actual if not r["reasons"] and r["receipt"] not in conflicts
                  and r["placement_revision"] == current_revision]
         matched = {r["ordinal"] for r in valid}
-        accepted = {r["ordinal"] for r in valid if judgments.get(r["receipt"])
-                    and all(j["qualified"] for j in judgments[r["receipt"]])}
+        def adverse(judgment):
+            return judgment.get("effect_pass") is False or judgment.get("forbidden_absence") is False
+        accepted = {r["ordinal"] for r in valid
+                    if any(j["qualified"] for j in judgments.get(r["receipt"], []))
+                    and not any(adverse(j) for j in judgments.get(r["receipt"], []))}
         count = expected["multiplicity"]
         guard = expected["guard"]
         wrong = len(actual) - len(valid)
         extra = max(0, len(matched) - count) if count is not None else 0
         missing = max(0, count - len(matched)) if count is not None else None
-        failed = sum(1 for r in valid if any(not j["qualified"] for j in judgments.get(r["receipt"], [])))
+        failed = sum(1 for r in valid if any(adverse(j) for j in judgments.get(r["receipt"], [])))
         state = states.get(consumer, "due")
         qualified = (guard == "applicable" and count is not None and len(matched) == count
                      and len(accepted) == count and not wrong and not extra and not unknown
