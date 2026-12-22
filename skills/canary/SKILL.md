@@ -26,3 +26,6 @@ After a correction, replay the affected observations against the original failin
 ## Optional deterministic observer
 
 When the host supports Python, [scripts/canary.py](scripts/canary.py) implements the same storage and observation substrate. Its `Canary.interpolate`, `register_attempt`, `observe_read`, `qualify`, `prepare_ast`, `matrix`, `trace` and `flush` operations may be called at the identified boundaries. The CLI accepts an operation and its JSON input, and maintains a SQLite registry and Supergit outbox. Bind the overlay only to authorized AST sites and test enabled/disabled effects. An agent can execute the procedure directly using equivalent host observations and durable receipts.
+
+## CC-01.1 · Convergence recovery
+Register the expected Megistus frame, Ada decision read, Horus movement, actual effect and saved Megistus read independently. Match caller, revisions, attempt and program. Expose ignored, missing or duplicate returns. Vary the decision and remove transmission in controls.
