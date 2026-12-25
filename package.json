@@ -1,0 +1,15 @@
+{
+  "name": "atlas.canary",
+  "version": "1.0.0",
+  "private": true,
+  "main": "canary.js",
+  "bin": {
+    "atlas.canary": "cli.js"
+  },
+  "scripts": {
+    "test": "node canary.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
